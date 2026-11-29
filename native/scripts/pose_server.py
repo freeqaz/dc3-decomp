@@ -1155,11 +1155,11 @@ def run(args, cv2=None, make_backend=_default_backend, clock=time.monotonic,
             t = getattr(c, "read_time", None)
             return clock() if t is None else t
 
-        cap, first_frame = open_resolved()
+        cap = None
         stamps = CaptureClock(cv2)
 
-    # Set up Unix socket server. Bound BEFORE the model loads: the game is
-    # blocked in Start() until it can connect, and loading takes ~1 s.
+    # The game allows five seconds to connect. A cold camera can take
+    # longer to deliver its first frame, so open it after listen().
     declared = source_latency_ms(args)
     base_flags = header_flags(declared)   # every packet; FLAG_NO_CAMERA is added while lost
     if declared is None:
@@ -1193,6 +1193,8 @@ def run(args, cv2=None, make_backend=_default_backend, clock=time.monotonic,
         print(f"Person mask: {'refined' if refiner else 'raw'} (--mask)", file=sys.stderr)
     recorder = None
     try:
+        if not video_mode:
+            cap, first_frame = open_resolved()
         recorder = make_recorder(args, cv2, video_fps if video_mode else CAMERA_FPS)
         backend, num_landmarks, layout = make_backend(args)
 
@@ -1361,7 +1363,8 @@ def run(args, cv2=None, make_backend=_default_backend, clock=time.monotonic,
     finally:
         if recorder is not None:
             recorder.close()
-        cap.release()
+        if cap is not None:
+            cap.release()
         if client:
             client.close()
         server.close()
