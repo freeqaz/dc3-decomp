@@ -616,6 +616,25 @@ def read_packets(sock, n, timeout=10.0):
 
 
 class ServerLoopTest(unittest.TestCase):
+    def test_client_can_connect_before_camera_opens(self):
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "pose.sock")
+            args = args_for(socket=path, model=__file__)
+
+            def open_camera(*args, **kwargs):
+                with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+                    client.connect(path)
+                raise ps.ServerExit(ps.EXIT_NO_CAMERA, "camera unavailable")
+
+            devices = FakeDevices({"/dev/video0": (True, "Fake")})
+            with mock.patch.object(ps, "open_camera", side_effect=open_camera):
+                with self.assertRaises(ps.ServerExit) as error:
+                    ps.run(args, cv2=FakeCv2(None), devices=devices)
+            self.assertEqual(error.exception.code, ps.EXIT_NO_CAMERA)
+            self.assertFalse(os.path.exists(path))
+
     def test_stream_carries_capture_times_and_actual_size_then_reports_a_lost_camera(self):
         clock = FakeClock()
         # A 16:9 camera that ignored the 640x480 request; delivers 120 frames
