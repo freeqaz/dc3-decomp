@@ -150,11 +150,38 @@ The fetched build is only valid while the image's toolchain is the desk's.
 After a desk `pacman -Syu`:
 
 1. `tnr_build.sh` exits 4 (the fetched dir fails `native_toolchain_check`).
-2. Set `ARCH_SNAPSHOT` in the Containerfile to the upgrade date, and bump the
-   image tag in `tnr_build.sh` (`TNR_IMAGE`).
-3. Run `--build-image`.
-4. Check the package match: `pacman -Q` on the desk vs `podman run IMAGE
-   pacman -Q`; expect 0 version differences.
+   The last full upgrade is the last `starting full system upgrade` block in
+   `/var/log/pacman.log`; later single `pacman -U` installs (AUR) do not move
+   the archive.
+2. Pick the snapshot **by content, not by date**. An Arch Linux Archive day
+   (`repos/YYYY/MM/DD`) is that day's early-UTC state, so an upgrade late on
+   day D usually matches snapshot D, and one just after midnight matches D-1.
+   Check before building: fetch `core.db` and `extra.db` from
+   `https://archive.archlinux.org/repos/YYYY/MM/DD/{core,extra}/os/x86_64/`
+   for the candidate days and compare every desk `pacman -Q` version against
+   them. Take the day with no differences in what the image installs.
+   (2026-11-26 upgrade at 20:10Z: snapshot 2026/11/26 differed in 1 of 1,126
+   packages, ripgrep; 2026/11/27 in 26.)
+3. Set `ARCH_SNAPSHOT` in the Containerfile to that day, move the `FROM`
+   base tag to the newest `archlinux:base-YYYYMMDD.*` on Docker Hub that is not
+   newer than it (`pacman -Syyuu` brings the base to the snapshot either way),
+   update the version comment above it, and bump the image tag in
+   `tnr_build.sh` (`TNR_IMAGE`) to the snapshot date.
+4. Run `--build-image` **from the tree you edited**: it copies the
+   Containerfile next to the script that runs (`$SELF_DIR/tnr/Containerfile`),
+   so main's script builds main's Containerfile.
+5. Check the package match: `pacman -Q` on the desk vs `podman run IMAGE
+   pacman -Q`; expect 0 version differences among the packages both have.
+   On tnr, `podman` needs the build's XDG dirs to see these images:
+   `export XDG_CONFIG_HOME=/scratch/dc3-native-build/xdg/config
+   XDG_DATA_HOME=/scratch/dc3-native-build/xdg/data
+   XDG_CACHE_HOME=/scratch/dc3-native-build/xdg/cache` first.
+6. Rebuild a worktree and check that the run exits 0, not 4. Its first build on
+   the new image `ninja -t clean`s the build dir and rebuilds into a fresh
+   ccache scope ([Image identity](#image-identity-scopes-the-caches)).
+
+The old images stay on tnr: build dirs of other worktrees are stamped with
+them, and a build with an explicit `TNR_IMAGE=` still works.
 
 ## Tests on tnr
 
