@@ -45,6 +45,42 @@ reasons it can be off. A song in two packages is a WARN.
   - **Why on by default in the dev profile.** A 360 lists the songs of every installed package, so with packages on disk this is the original's behaviour for the content present. Measured cost, fast boot to `song_select_screen`, 2 trials each, box load 40-50: no DLC 5.0-5.1 s; both DC2 packs cold 5.3-5.4 s, warm (song cache hit) 5.1-5.2 s; NOTIFY count unchanged (46). The profile table's rule is that a dev row does not change what the game is; this one changes the song list only by the content the user imported.
   - **Flows pick songs by name**, so a mounted package does not move them: `betteroffalone.txt`, `omg.txt` and `milkshake.txt` use the `highlight NAME` directive (scripts/dc3-input-flows/README.txt). The flows that still count presses (`ymca.txt` and `xenia-ymca.txt`, shared with Xenia; `song-select-scroll.txt`, which tests scrolling) run without DLC: ctest pins `DC3_DLC=0` for every test (`MILO_TEST_ENV`), and `scripts/dc3-agent-test.sh` sets `DC3_DLC=0` for an input script with no `highlight`. `native_assert_harvest.py` and `native_cpu_profile.py` pin it too. A box with packages imported therefore registers and skips the same tests as one without.
 
+## Building a Boomy 0.5 custom for desktop
+
+Use `scripts/dlc/build_boomy.py` on a **reviewed, extracted** `song3` project.
+The directory name becomes the song key (lowercase letters, digits and underscores).
+It needs `.boomy`, `song.json`, `<key>.ogg`, and `<key>_keep.png`. Keep all game
+content, including the source project and library, outside Git. Do not run scripts
+shipped inside a song ZIP. Use the Linux `BoomyBuilder` from
+[Boomy v0.5.0](https://github.com/NORXND/Boomy/releases/tag/v0.5.0) alongside
+its `Assets/` and `libmakemogg.so`, and your own `mlib2` library.
+
+```bash
+python3 -I scripts/dlc/build_boomy.py /path/to/project/songkey \
+  --builder /path/to/publish/BoomyBuilder --library /path/to/mlib2 --out /tmp/dlc
+scripts/play.sh --dlc /tmp/dlc --check
+python3 -I scripts/native_song_sweep.py --dlc /tmp/dlc --songs songkey \
+  --difficulty all --no-gpu --out /tmp/song-test
+```
+
+The output is `/tmp/dlc/songkey/songs/…`, not STFS. Choose a fresh output for
+another build. The helper expects four complete lanes, one move per bar, 4/4,
+whole-bar tempo changes starting at zero, and stereo 44.1 kHz Vorbis ending
+within 10 ms of the chart. Use `Area1_` or `Area2_` on gameplay camera categories
+(e.g. `Area1_FAR`, not `FAR`; see `world/camera_cats.dta`). For practice drums,
+provide `midi_bank/<sound>/<sound>.{snd,wav}` with distinct sample indices.
+BoomyExporter `--moves` writes `moves/` (place its contents in `mlib2/dc3/<song>/`);
+`--midi` writes `midi_bank/`. Use the bank from one disc song to avoid index clashes.
+
+This adapter uses Boomy's `fallback` compression: its default type-D chunks can
+trigger `dstLen == expectedDstLen` in the native reader. It keeps the builder's
+EVENTS track but aligns MIDI tempos with the animation clock (the 0.5 MIDI writer
+subtracts one extra bar), and maps both the DRUMS track and `songs.dta` to the
+actual index in each exported Sound. The original Vorbis payload must survive
+packaging byte for byte. A headless sweep checks gameplay and scoring, not audible
+playback or slow practice. Run `python3 -m unittest discover -s tests -p test_boomy_dlc.py`
+for the asset-free regression tests.
+
 ## How the original mounts DLC
 
 Read from `XboxContentMgr` / `XboxContent` and the song code, not run.
